@@ -425,7 +425,11 @@ class MidiSettings(ttk.LabelFrame):
             self.app.midi_input_port_name = self.input_port_var.get()
             self.app.save_config()
             self.app.midi.close()
-            self.status_var.set("Настройки сохранены. Для приёма сигнала нажмите «Подключить вход».")
+            if self.app.midi_input_port_name:
+                self.app.midi_input.open(self.app.midi_input_port_name, self.app.handle_midi_note)
+                self.status_var.set(f"MIDI-вход подключён: {self.app.midi_input_port_name}")
+            else:
+                self.status_var.set("Настройки сохранены. Выберите MIDI-вход и подключите его.")
         except Exception as e:
             messagebox.showerror("MIDI", str(e))
 
@@ -457,7 +461,6 @@ class App(tk.Tk):
         self.midi_input_port_name = ""
         self.midi_config = DEFAULT_MIDI.copy()
         self.midi_config = {k: dict(v) for k, v in self.midi_config.items()}
-        self.midi_port_name = ""
         self.load_config()
 
         ttk.Label(self, text="Theater Projector Control",
@@ -488,8 +491,8 @@ class App(tk.Tk):
         self.midi_settings.pack(fill="both", expand=True, padx=18, pady=8)
 
         ttk.Label(self, text=(
-            "MIDI отправляется только при нажатии A/V MUTE ON/OFF. "
-            "Кнопки питания и статуса MIDI не отправляют."
+            "Resolume → MIDI ВХОД программы → A/V MUTE проекторов. "
+            "MIDI ВЫХОД программы можно использовать для обратной отправки команд в Resolume."
         ), wraplength=1100).pack(pady=(0, 10))
 
         self.protocol("WM_DELETE_WINDOW", self.on_close)
