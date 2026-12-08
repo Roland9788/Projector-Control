@@ -83,6 +83,45 @@ class MidiOutput:
         self.port.send(mido.Message("note_off", note=note, velocity=0, channel=ch))
 
 
+class MidiInput:
+    """Receives MIDI notes from Resolume."""
+    def __init__(self):
+        self.port = None
+        self.port_name = None
+
+    @staticmethod
+    def available_ports():
+        if mido is None:
+            return []
+        try:
+            return mido.get_input_names()
+        except Exception:
+            return []
+
+    def close(self):
+        if self.port is not None:
+            try:
+                self.port.close()
+            except Exception:
+                pass
+        self.port = None
+        self.port_name = None
+
+    def open(self, port_name, callback):
+        if mido is None:
+            raise RuntimeError("Не установлены mido/python-rtmidi.")
+        if not port_name:
+            raise RuntimeError("Выберите MIDI-вход.")
+        if self.port is not None and self.port_name == port_name:
+            return
+        self.close()
+        def receive(message):
+            if message.type == "note_on" and message.velocity > 0:
+                callback(int(message.note), int(message.channel) + 1)
+        self.port = mido.open_input(port_name, callback=receive)
+        self.port_name = port_name
+
+
 class EpsonProjector:
     def __init__(self, ip):
         self.ip = ip.strip()
