@@ -348,14 +348,19 @@ class MidiSettings(ttk.LabelFrame):
         super().__init__(master, text="MIDI → Resolume (только A/V Mute)", padding=10)
         self.app = app
         self.port_var = tk.StringVar()
+        self.input_port_var = tk.StringVar()
         self.status_var = tk.StringVar(value="MIDI не подключён")
         top = ttk.Frame(self)
         top.pack(fill="x", pady=(0, 8))
-        ttk.Label(top, text="Выходной MIDI-порт:").pack(side="left")
+        ttk.Label(top, text="MIDI ВХОД (Resolume → программа):").grid(row=0, column=0, sticky="w")
+        self.input_box = ttk.Combobox(top, textvariable=self.input_port_var, state="readonly", width=42)
+        self.input_box.grid(row=0, column=1, padx=6, pady=2, sticky="w")
+        ttk.Button(top, text="Подключить вход", command=self.connect_input).grid(row=0, column=2, padx=4)
+        ttk.Label(top, text="MIDI ВЫХОД (программа → Resolume):").grid(row=1, column=0, sticky="w")
         self.port_box = ttk.Combobox(top, textvariable=self.port_var, state="readonly", width=42)
-        self.port_box.pack(side="left", padx=6)
-        ttk.Button(top, text="Обновить", command=self.refresh_ports).pack(side="left")
-        ttk.Button(top, text="Проверить порт", command=self.test_port).pack(side="left", padx=6)
+        self.port_box.grid(row=1, column=1, padx=6, pady=2, sticky="w")
+        ttk.Button(top, text="Проверить выход", command=self.test_port).grid(row=1, column=2, padx=4)
+        ttk.Button(top, text="Обновить порты", command=self.refresh_ports).grid(row=2, column=1, sticky="w", padx=6, pady=3)
 
         grid = ttk.Frame(self)
         grid.pack(fill="x")
@@ -385,20 +390,26 @@ class MidiSettings(ttk.LabelFrame):
         ttk.Label(self, textvariable=self.status_var).pack(anchor="w")
 
     def refresh_ports(self):
-        ports = MidiOutput.available_ports()
-        self.port_box["values"] = ports
-        if self.app.midi_port_name in ports:
-            self.port_var.set(self.app.midi_port_name)
-        elif ports:
-            self.port_var.set(ports[0])
-        else:
-            self.port_var.set("")
+        outputs = MidiOutput.available_ports()
+        inputs = MidiInput.available_ports()
+        self.port_box["values"] = outputs
+        self.input_box["values"] = inputs
+        self.port_var.set(self.app.midi_port_name if self.app.midi_port_name in outputs else (outputs[0] if outputs else ""))
+        self.input_port_var.set(self.app.midi_input_port_name if self.app.midi_input_port_name in inputs else (inputs[0] if inputs else ""))
         if mido is None:
             self.status_var.set("Не установлены mido/python-rtmidi.")
-        elif not ports:
-            self.status_var.set("MIDI-выходы не найдены. Проверьте loopMIDI.")
         else:
-            self.status_var.set(f"Найдено MIDI-выходов: {len(ports)}")
+            self.status_var.set(f"MIDI: входов {len(inputs)}, выходов {len(outputs)}")
+
+    def connect_input(self):
+        try:
+            name = self.input_port_var.get()
+            self.app.midi_input.open(name, self.app.handle_midi_note)
+            self.app.midi_input_port_name = name
+            self.app.save_config()
+            self.status_var.set(f"MIDI-вход подключён: {name}")
+        except Exception as e:
+            messagebox.showerror("MIDI-вход", str(e))
 
     def save(self):
         try:
@@ -411,9 +422,10 @@ class MidiSettings(ttk.LabelFrame):
                 new_config[key] = {"note": note, "channel": channel}
             self.app.midi_config = new_config
             self.app.midi_port_name = self.port_var.get()
+            self.app.midi_input_port_name = self.input_port_var.get()
             self.app.save_config()
             self.app.midi.close()
-            self.status_var.set("Настройки сохранены.")
+            self.status_var.set("Настройки сохранены. Для приёма сигнала нажмите «Подключить вход».")
         except Exception as e:
             messagebox.showerror("MIDI", str(e))
 
