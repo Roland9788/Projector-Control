@@ -7,6 +7,9 @@ on:
       - ".github/workflows/build-windows-exe.yml"
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-latest
@@ -24,7 +27,19 @@ jobs:
       - name: Build EXE
         run: |
           pyinstaller --noconfirm --clean --onefile --windowed --name TheaterProjectorControl --collect-all rtmidi --collect-all mido projector_control_midi.py
-      - name: Upload EXE
+      - name: Commit EXE to repository root
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          Copy-Item "dist/TheaterProjectorControl.exe" "./TheaterProjectorControl.exe" -Force
+          git add "TheaterProjectorControl.exe"
+          git diff --cached --quiet
+          if ($LASTEXITCODE -ne 0) {
+            git commit -m "Build Windows executable"
+            git push
+          }
+      - name: Upload EXE artifact
         uses: actions/upload-artifact@v4
         with:
           name: TheaterProjectorControl-windows
