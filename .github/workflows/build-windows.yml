@@ -2,7 +2,7 @@ name: Build Windows executable
 on:
   push:
     paths:
-      - projector_control.py
+      - projector_control_midi.py
       - .github/workflows/build-windows.yml
   workflow_dispatch:
 permissions:
@@ -16,15 +16,15 @@ jobs:
         with:
           python-version: '3.12'
           architecture: x64
-      - name: Install PyInstaller
-        run: python -m pip install pyinstaller==6.16.0
-      - name: Build standalone GUI executable
-        run: python -m PyInstaller --clean --noconfirm --onefile --windowed --name Projector-Control projector_control.py
-      - name: Verify PE headers and launch GUI
+      - name: Install build dependencies
+        run: python -m pip install pyinstaller==6.16.0 mido python-rtmidi
+      - name: Build standalone MIDI-enabled GUI executable
+        run: python -m PyInstaller --clean --noconfirm --onefile --windowed --name TheaterProjectorControl --collect-all rtmidi --collect-all mido projector_control_midi.py
+      - name: Verify Windows executable
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $exe = (Resolve-Path 'dist/Projector-Control.exe').Path
+          $exe = (Resolve-Path 'dist/TheaterProjectorControl.exe').Path
           $bytes = [System.IO.File]::ReadAllBytes($exe)
           if ($bytes[0] -ne 0x4d -or $bytes[1] -ne 0x5a) { throw 'Missing MZ signature' }
           $pe = [BitConverter]::ToInt32($bytes, 0x3c)
@@ -42,7 +42,7 @@ jobs:
               Start-Sleep -Seconds 1
               $app.Refresh()
               if ($app.HasExited) { throw "Application exited early: $($app.ExitCode)" }
-              $window = Get-Process -Name 'Projector-Control' -ErrorAction SilentlyContinue |
+              $window = Get-Process -Name 'TheaterProjectorControl' -ErrorAction SilentlyContinue |
                 Where-Object { $_.MainWindowTitle -eq 'Theater Projector Control' } |
                 Select-Object -First 1
               if ($window) { break }
@@ -55,28 +55,28 @@ jobs:
             if (-not $window.CloseMainWindow()) { throw 'Could not close GUI normally' }
             if (-not $app.WaitForExit(15000)) { throw 'Application failed to exit after closing window' }
             if ($app.ExitCode -ne 0) { throw "Application exit code: $($app.ExitCode)" }
-            "Verified MZ/PE, AMD64, PE32+, GUI subsystem; expected Tk window opened and responded; clean exit; Python absent from PATH." |
+            "Verified PE32+ AMD64 GUI executable; Tk window opened, responded, and exited cleanly." |
               Set-Content 'dist/verification.txt'
           } finally {
-            Get-Process -Name 'Projector-Control' -ErrorAction SilentlyContinue | Stop-Process -Force
+            Get-Process -Name 'TheaterProjectorControl' -ErrorAction SilentlyContinue | Stop-Process -Force
           }
-          Get-FileHash $exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  Projector-Control.exe" } |
+          Get-FileHash $exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  TheaterProjectorControl.exe" } |
             Set-Content 'dist/SHA256SUMS.txt'
       - uses: actions/upload-artifact@v4
         with:
-          name: Projector-Control-Windows-x64
+          name: TheaterProjectorControl-Windows-x64
           path: dist/*
       - name: Publish release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = 'windows-build-${{ github.run_number }}'
+          $tag = 'midi-windows-build-${{ github.run_number }}'
           $notes = @"
-          Autonomous Windows x64 GUI executable, built with PyInstaller --onefile --windowed.
-          Source commit: ${{ github.sha }}. Projector control logic is unchanged.
-          Verified PE32+ AMD64 GUI executable and successful GUI startup and clean exit on Windows Server 2022, with Python removed from PATH.
-          Intended for Windows 10/11 x64. Physical projectors and those OS versions were not tested.
+          Windows x64 standalone executable with configurable MIDI notes for A/V Mute actions.
+          Source commit: ${{ github.sha }}.
+          Built with PyInstaller --onefile --windowed and verified as PE32+ AMD64 GUI.
+          Physical projectors and Resolume MIDI routing are not tested by this build.
           "@
           $notes | Set-Content release-notes.txt
-          gh release create $tag dist/Projector-Control.exe dist/SHA256SUMS.txt dist/verification.txt --target "${{ github.sha }}" --title "Projector-Control Windows x64 (build ${{ github.run_number }})" --notes-file release-notes.txt
+          gh release create $tag dist/TheaterProjectorControl.exe dist/SHA256SUMS.txt dist/verification.txt --target "${{ github.sha }}" --title "Theater Projector Control MIDI Windows x64 (build ${{ github.run_number }})" --notes-file release-notes.txt
