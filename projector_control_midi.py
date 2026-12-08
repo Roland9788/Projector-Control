@@ -452,6 +452,9 @@ class App(tk.Tk):
         self.geometry("1180x850")
         self.minsize(1050, 760)
         self.midi = MidiOutput()
+        self.midi_input = MidiInput()
+        self.midi_port_name = ""
+        self.midi_input_port_name = ""
         self.midi_config = DEFAULT_MIDI.copy()
         self.midi_config = {k: dict(v) for k, v in self.midi_config.items()}
         self.midi_port_name = ""
@@ -497,6 +500,7 @@ class App(tk.Tk):
             with open(CONFIG_FILE, "r", encoding="utf-8") as f:
                 data = json.load(f)
             self.midi_port_name = data.get("port", "")
+            self.midi_input_port_name = data.get("input_port", "")
             for key in self.midi_config:
                 if key in data.get("actions", {}):
                     self.midi_config[key].update(data["actions"][key])
@@ -506,7 +510,7 @@ class App(tk.Tk):
             pass
 
     def save_config(self):
-        data = {"port": self.midi_port_name, "actions": self.midi_config}
+        data = {"port": self.midi_port_name, "input_port": self.midi_input_port_name, "actions": self.midi_config}
         with open(CONFIG_FILE, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
 
@@ -525,20 +529,43 @@ class App(tk.Tk):
             else:
                 print(f"MIDI {key}: {e}")
 
-    def all_mute_on(self):
+    def handle_midi_note(self, note, channel):
+        for key, cfg in self.midi_config.items():
+            if int(cfg.get("note", -1)) == note and int(cfg.get("channel", -1)) == channel:
+                self.after(0, self.execute_midi_action, key)
+
+    def execute_midi_action(self, key):
+        actions = {
+            "p1_on": lambda: self.p1.mute("ON", send_midi=False),
+            "p1_off": lambda: self.p1.mute("OFF", send_midi=False),
+            "p2_on": lambda: self.p2.mute("ON", send_midi=False),
+            "p2_off": lambda: self.p2.mute("OFF", send_midi=False),
+            "p3_on": lambda: self.p3.mute("ON", send_midi=False),
+            "p3_off": lambda: self.p3.mute("OFF", send_midi=False),
+            "all_on": lambda: self.all_mute_on(send_midi=False),
+            "all_off": lambda: self.all_mute_off(send_midi=False),
+        }
+        action = actions.get(key)
+        if action:
+            action()
+
+    def all_mute_on(self, send_midi=True):
         self.p1.mute("ON", send_midi=False)
         self.p2.mute("ON", send_midi=False)
         self.p3.mute("ON", send_midi=False)
-        self.send_midi_action("all_on")
+        if send_midi:
+            self.send_midi_action("all_on")
 
-    def all_mute_off(self):
+    def all_mute_off(self, send_midi=True):
         self.p1.mute("OFF", send_midi=False)
         self.p2.mute("OFF", send_midi=False)
         self.p3.mute("OFF", send_midi=False)
-        self.send_midi_action("all_off")
+        if send_midi:
+            self.send_midi_action("all_off")
 
     def on_close(self):
         self.midi.close()
+        self.midi_input.close()
         self.destroy()
 
 
